@@ -20,8 +20,8 @@
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,"Segoe UI",Calibri,Arial,sans-serif}
 .wrap{max-width:980px;margin:0 auto;padding:12px}
-h1{font-size:clamp(1.6rem,4vw,2.5rem);line-height:1.15;margin:0 0 .3em}
-h2{color:var(--blue);font-size:1.55rem;margin:0 0 .5em}
+h1{font-size:clamp(1.6rem,4vw,2.5rem);line-height:1.15;letter-spacing:-.02em;margin:0 0 .3em}
+h2{color:var(--blue);font-size:1.55rem;line-height:1.25;letter-spacing:-.01em;margin:0 0 .5em}
 h3{color:var(--blue);font-size:1.15rem;margin:1em 0 .4em}
 p{margin:.4em 0 .8em}
 /* Kopfkarte: Bildungsgang links, Logo IMMER oben rechts */
@@ -32,7 +32,7 @@ p{margin:.4em 0 .8em}
 /* Hero */
 .hero{margin-top:10px;border-radius:var(--radius);padding:18px 20px;color:#fff;background:linear-gradient(120deg,#064e83,#0873a8)}
 .hero p{margin:.2em 0 0;opacity:.95}
-.chip{display:inline-block;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:2px 12px;font-size:.85rem;margin-bottom:8px}
+.chip{display:inline-block;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:2px 12px;font-size:.85rem;letter-spacing:.01em;margin-bottom:8px}
 .facts{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:10px;font-size:.95rem}
 /* Schrittnavigation */
 .nav{position:sticky;top:0;z-index:5;margin-top:10px;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px}
@@ -47,7 +47,7 @@ p{margin:.4em 0 .8em}
 .compact select{flex:1;min-height:44px;font:inherit;border:1px solid var(--line);border-radius:9px;padding:4px 8px;background:#fff;color:var(--ink)}
 .bar{height:8px;background:var(--soft);border-radius:99px;margin-top:10px;overflow:hidden}
 .bar span{display:block;height:100%;width:0;background:var(--green);transition:width .3s}
-.status{font-size:.85rem;color:var(--muted);margin-top:6px}
+.status{font-size:.85rem;letter-spacing:.01em;color:var(--muted);margin-top:6px}
 @media (max-width:700px){.steps{display:none}.compact{display:flex}.logo{width:110px}.hero{padding:14px 16px}}
 /* Karten und Bausteine */
 .card{background:var(--paper);border-radius:var(--radius);padding:18px 20px;margin-top:12px;border:1px solid var(--line)}
@@ -85,7 +85,18 @@ textarea{min-height:110px;resize:vertical}
 }
 body.pv-on .wrap>*:not(#printView){display:none!important}
 body.pv-on #printView{display:block}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Sofortige Rückmeldung beim Antippen */
+button,select,summary,label.btn{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button,label.btn{transition:transform .1s ease-out}
+button:not(:disabled):active,label.btn:active{transform:scale(.97);filter:brightness(.9)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}button:not(:disabled):active,label.btn:active{transform:none}}
+/* Stärkerer Kontrast, wenn am Gerät eingestellt (iPad: Bedienungshilfen > Kontrast erhöhen) */
+@media (prefers-contrast:more){
+  :root{--blue:#053d68;--green:#3f7215;--green-text:#2d5410;--ink:#0b1c28;--muted:#33474f;--line:#5c7180}
+  input[type=text],textarea,.compact select{border-color:var(--ink)}
+  .hero{background:#053d68}.hero p{opacity:1}.chip{background:transparent;border-color:#fff}
+  .fb,.dialog,.box{border:2px solid var(--ink)}
+}
 </style>
 </head>
 <body>
@@ -116,6 +127,7 @@ body.pv-on #printView{display:block}
 </div>
 
 <script>
+document.addEventListener("touchstart",function(){},{passive:true}); // aktiviert :active-Rückmeldung in Safari auf dem iPad
 /* ===================== KONFIGURATION – hier anpassen ===================== */
 const CONFIG = {
   id: "mze3-flexible-fertigungszelle",   // eindeutige Kennung des Moduls (für Speichern/Export)
