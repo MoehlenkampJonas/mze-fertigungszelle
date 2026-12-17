@@ -408,7 +408,18 @@ function save(){
 }
 function load(){ if(!canStore) return; try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.data){ state = Object.assign(state, s); setTimeout(()=>{ $("#saveStatus").textContent = "Gespeicherter Stand geladen"; }); } }catch(e){} }
 
-function num(t){ if(t==null) return NaN; t = String(t).replace(/\s/g,"").replace(/[a-zA-Z°%²³]+$/,"").replace(",","."); return t==="" ? NaN : Number(t); }
+/* Zahl lesen: Komma oder Punkt, Einheit dahinter, "n = …" davor. "1.273" kann 1,273 oder 1273 heißen, daher Liste. */
+function nums(t){
+  t = String(t==null?"":t).replace(/[  ]/g," ").replace(/−/g,"-").replace(/^.*[=≈]/,"").trim();
+  const m = t.match(/^[-+]?\s?(\d{1,3}(?:[ .]\d{3})+(?:,\d+)?(?!\d)|\d+(?:[.,]\d+)?|[.,]\d+)/); if(!m) return [];
+  const rest = t.slice(m[0].length).trim();
+  if(/^[-+·*:x\/.,]|^\d/.test(rest) && !/^1\s*\//.test(rest)) return [];
+  const z = m[0].replace(/\s/g,""), o = [];
+  if(/^[-+]?\d{1,3}(\.\d{3})+(,\d+)?$/.test(z)) o.push(Number(z.replace(/\./g,"").replace(",",".")));
+  if(!/\..*[.,]/.test(z)) o.push(Number(z.replace(",",".")));
+  return o.filter(x=>!isNaN(x));
+}
+function num(t){ const a = nums(t); return a.length ? a[a.length-1] : NaN; }
 
 function renderNav(){
   const list = $("#stepList"), sel = $("#stepSelect");
@@ -446,10 +457,11 @@ function render(){
 
 function feedback(task, cls, html){ const fb = task.querySelector(".fb"); fb.className = "fb show " + cls; fb.innerHTML = html; }
 function check(task){
-  const id = task.dataset.check, c = CHECKS[id], inp = task.querySelector("[data-key]"), v = num(inp.value);
-  if(isNaN(v)){ feedback(task,"hint","Bitte zuerst einen Zahlenwert eingeben."); return; }
-  if(Math.abs(v-c.value) <= c.tol*Math.max(1,Math.abs(c.value))){ feedback(task,"ok","<b>Richtig.</b> "+String(c.value).replace(".",",")+" "+c.unit); state.done[STEPS[state.step].id]=true; save(); renderNav(); return; }
-  const w = (c.wrong||[]).find(x=>Math.abs(v-x.value) <= c.tol*Math.max(1,Math.abs(x.value)));
+  const id = task.dataset.check, c = CHECKS[id], vs = nums(task.querySelector("[data-key]").value);
+  const passt = z => vs.some(v=>Math.abs(v-z) <= c.tol*Math.max(1,Math.abs(z)));
+  if(!vs.length){ feedback(task,"hint","Bitte zuerst einen Zahlenwert eingeben."); return; }
+  if(passt(c.value)){ feedback(task,"ok","<b>Richtig.</b> "+String(c.value).replace(".",",")+" "+c.unit); state.done[STEPS[state.step].id]=true; save(); renderNav(); return; }
+  const w = (c.wrong||[]).find(x=>passt(x.value));
   feedback(task,"bad","<b>Noch nicht.</b> " + (w ? w.msg : "Prüft euren Ansatz – ein Tipp hilft weiter."));
 }
 function tip(task){
@@ -458,7 +470,7 @@ function tip(task){
   state.tips[id] = Math.min(k+1, c.tips.length-1); save();
 }
 
-function showDialog(html){ const d=$("#dialog"); d.innerHTML=html; d.classList.remove("hidden"); }
+function showDialog(html){ const d=$("#dialog"); if(!d){ $("#saveStatus").textContent=html; return; } d.innerHTML=html; d.classList.remove("hidden"); }
 function codeOf(){ return btoa(unescape(encodeURIComponent(JSON.stringify(state)))); }
 function applyState(obj){
   if(!obj || !obj.data) throw new Error("Ungültig");
