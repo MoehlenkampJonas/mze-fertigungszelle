@@ -1,0 +1,28 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stift-Prüfung</title>
+<style>body{font:17px/1.5 system-ui;margin:0;padding:16px;background:#eef3f6;color:#183247;max-width:760px}h1{color:#07528a;font-size:1.4rem;margin:0 0 4px}h2{font-size:1.05rem;margin:14px 0 4px}
+.f{display:block;width:100%;height:120px;background:#fff;border:1px solid #8fa3b0;border-radius:9px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.o{font:14px/1.4 ui-monospace,monospace;background:#fff6df;padding:6px 10px;border-radius:8px;margin-top:4px;word-break:break-word}</style></head><body>
+<h1>Stift-Prüfung · Fassung 3</h1><div>Schreibt in jedes Feld mit dem Stift das Wort <b>Test</b>. Macht dann ein Bildschirmfoto der ganzen Seite.</div>
+<h2>Feld A</h2><svg class="f" id="A"></svg><div class="o" id="oA">noch nichts erkannt</div>
+<h2>Feld B</h2><canvas class="f" id="B"></canvas><div class="o" id="oB">noch nichts erkannt</div>
+<h2>Feld C</h2><canvas class="f" id="C" style="touch-action:none"></canvas><div class="o" id="oC">noch nichts erkannt</div>
+<h2>Gerät</h2><div class="o" id="g"></div>
+<script>
+document.getElementById("g").textContent="Touchpunkte "+navigator.maxTouchPoints+" · eingebettet "+(self!==top?"ja":"nein")+" · "+navigator.userAgent;
+["A","B","C"].forEach(function(id){
+  var el=document.getElementById(id), svg=id==="A", n={}, types={}, ctx, path, d, last=null, errs="";
+  function out(){ document.getElementById("o"+id).textContent="Art: "+(Object.keys(types).join(", ")||"–")+" · "+Object.keys(n).map(function(k){return k+" "+n[k]}).join(" · ")+errs; }
+  if(!svg){ var r=el.getBoundingClientRect(), p=window.devicePixelRatio||1; el.width=r.width*p; el.height=r.height*p; ctx=el.getContext("2d"); ctx.scale(p,p); ctx.lineWidth=2.3; ctx.lineCap="round"; ctx.strokeStyle="#12324a"; }
+  function start(x,y){ var r=el.getBoundingClientRect(); last=[x-r.left,y-r.top]; if(svg){ path=document.createElementNS("http://www.w3.org/2000/svg","path"); path.setAttribute("fill","none"); path.setAttribute("stroke","#12324a"); path.setAttribute("stroke-width","2.3"); path.style.pointerEvents="none"; d="M"+last; path.setAttribute("d",d); el.appendChild(path);} }
+  function move(x,y){ if(!last) return; var r=el.getBoundingClientRect(), q=[x-r.left,y-r.top]; if(svg){ d+="L"+q; path.setAttribute("d",d);} else { ctx.beginPath(); ctx.moveTo(last[0],last[1]); ctx.lineTo(q[0],q[1]); ctx.stroke(); } last=q; }
+  ["pointerdown","pointermove","pointerup","pointercancel"].forEach(function(t){ el.addEventListener(t,function(e){
+    if(t==="pointermove"&&!last&&id!=="B"&&e.pointerType!=="mouse") {} 
+    var k=t.slice(7); if(k==="move"&&!e.buttons) return; n[k]=(n[k]||0)+1; types["P:"+e.pointerType]=1;
+    if(id!=="B"){ if(k==="down"){ start(e.clientX,e.clientY); try{ el.setPointerCapture(e.pointerId); }catch(x){ errs=" · Fehler "+x.name; } } else if(k==="move") move(e.clientX,e.clientY); else last=null; }
+    out(); }); });
+  ["touchstart","touchmove","touchend","touchcancel"].forEach(function(t){ el.addEventListener(t,function(e){
+    var c=e.changedTouches[0], k="T"+t.slice(5); n[k]=(n[k]||0)+1; types["T:"+(c.touchType||"unbekannt")]=1; if(e.cancelable) e.preventDefault(); else n.gesperrt=(n.gesperrt||0)+1;
+    if(id==="B"){ if(k==="Tstart") start(c.clientX,c.clientY); else if(k==="Tmove") move(c.clientX,c.clientY); else last=null; }
+    out(); },{passive:false}); });
+});
+</script></body></html>
