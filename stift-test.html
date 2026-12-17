@@ -663,6 +663,8 @@ function inkPrint(k){
   return '<svg class="ink-pv" viewBox="0 0 '+(Number(i.w)||700)+' '+(Number(i.h)||176)+'" role="img" aria-label="Handschriftliche Antwort">'+inkInner(i)+'</svg>';
 }
 function inkSnap(k){ inkHist.push([k, JSON.stringify(inkOf(k)||null)]); if(inkHist.length>60) inkHist.shift(); }
+/* Auf Tablets ist der Stift von Anfang an aktiv: Sonst wandelt das iPad die Handschrift in Text um */
+function inkOn(){ return state.pen===undefined ? navigator.maxTouchPoints>1 : !!state.pen; }
 function inkFinger(){ return !!state.finger && !state.penSeen; }
 function inkSetup(el){
   const k = el.dataset.key, rows = el.tagName==="TEXTAREA" ? 4 : 2;
@@ -673,18 +675,19 @@ function inkSetup(el){
   let pid = null, cur = null, rubbed = false;
   const read = () => inkOf(k) || { w: Math.max(260, Math.round(box.clientWidth)) || 700, h: rows*INK_LINE+10, s: [] };
   function write(i){ if(!state.ink) state.ink = {}; state.ink[k] = i; save(); }
-  function draw(){ const i = read(); svg.setAttribute("viewBox","0 0 "+i.w+" "+i.h); svg.innerHTML = inkInner(i); }
+  function draw(){ const i = read(); svg.setAttribute("viewBox","0 0 "+i.w+" "+i.h); svg.innerHTML = inkInner(i) + (i.s.length || !inkOn() ? "" : '<text x="14" y="30" font-size="16" fill="#5c7180" pointer-events="none">Hier mit dem Stift schreiben. Zum Tippen unten „Tastatur“ wählen.</text>'); }
   /* Vorhandene Antworten bleiben in beiden Betriebsarten sichtbar */
   el._inkShow = () => {
-    el.classList.toggle("ink-hide", !!state.pen && !el.value.trim());
-    box.classList.toggle("ink-hide", !state.pen && !inkHas(k));
+    el.classList.toggle("ink-hide", inkOn() && !el.value.trim());
+    el.readOnly = inkOn();
+    box.classList.toggle("ink-hide", !inkOn() && !inkHas(k));
     box.classList.toggle("finger", inkFinger());
     if(!box.classList.contains("ink-hide")) draw();
   };
   /* Stift schreibt, Finger scrollt: nur Stiftberührungen werden abgefangen */
-  const hold = e => { const t = e.changedTouches[0]; if(state.pen && (inkFinger() || (t && t.touchType==="stylus") || pid!==null)) e.preventDefault(); };
+  const hold = e => { const t = e.changedTouches[0]; if(inkOn() && (inkFinger() || (t && t.touchType==="stylus") || pid!==null)) e.preventDefault(); };
   ["touchstart","touchmove"].forEach(n=>svg.addEventListener(n, hold, {passive:false}));
-  const may = e => state.pen && (e.pointerType==="pen" || e.pointerType==="mouse" || inkFinger());
+  const may = e => inkOn() && (e.pointerType==="pen" || e.pointerType==="mouse" || inkFinger());
   function pos(e){ const r = svg.getBoundingClientRect(), i = read(), f = i.w/r.width; return [Math.round((e.clientX-r.left)*f*2), Math.round((e.clientY-r.top)*f*2)]; }
   function rub(q){
     const i = read(), keep = i.s.filter(t=>{ const n = String(t).split(" ").map(Number); let x=0,y=0,px,py;
@@ -702,6 +705,7 @@ function inkSetup(el){
     pid = e.pointerId; try{ svg.setPointerCapture(pid); }catch(x){}
     const q = pos(e); rubbed = false;
     if(inkTool==="rub" || (e.buttons & 32)){ cur = null; rub(q); return; }
+    { const t = svg.querySelector("text"); if(t) t.remove(); }
     cur = { max:q[1], last:q, str:q.join(" "), path:document.createElementNS("http://www.w3.org/2000/svg","path") };
     svg.querySelector("g").appendChild(cur.path); cur.path.setAttribute("d", inkPath(cur.str));
   });
@@ -724,10 +728,10 @@ function inkShowAll(){
   document.querySelectorAll("#stage [data-key]").forEach(el=>{ if(el._inkShow) el._inkShow(); });
   const bar = document.querySelector("#stage .ink-bar"); if(!bar) return;
   const B = n => bar.querySelector('[data-i="'+n+'"]');
-  B("key").setAttribute("aria-pressed", !state.pen); B("ink").setAttribute("aria-pressed", !!state.pen && inkTool==="pen");
-  B("rub").setAttribute("aria-pressed", !!state.pen && inkTool==="rub"); B("finger").setAttribute("aria-pressed", !!state.finger);
-  B("rub").classList.toggle("ink-hide", !state.pen); B("undo").classList.toggle("ink-hide", !state.pen);
-  B("finger").classList.toggle("ink-hide", !state.pen || !!state.penSeen);
+  B("key").setAttribute("aria-pressed", !inkOn()); B("ink").setAttribute("aria-pressed", inkOn() && inkTool==="pen");
+  B("rub").setAttribute("aria-pressed", inkOn() && inkTool==="rub"); B("finger").setAttribute("aria-pressed", !!state.finger);
+  B("rub").classList.toggle("ink-hide", !inkOn()); B("undo").classList.toggle("ink-hide", !inkOn());
+  B("finger").classList.toggle("ink-hide", !inkOn() || !!state.penSeen);
   B("undo").disabled = !inkHist.length;
 }
 function inkBar(){
