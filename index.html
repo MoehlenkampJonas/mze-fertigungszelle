@@ -326,7 +326,7 @@ const STEPS = [
     <h2>Euer Ergebnis: Freigabe mannlose Nachtschicht</h2>
     <p>Formuliert mindestens sechs Prüfpunkte, die vor Schichtende erledigt sein müssen, und begründet jeden. Nutzt alles, was ihr bisher herausgefunden habt.</p>
     <div class="cl">
-      ${[1,2,3,4,5,6,7].map(i=>'<div class="clrow"><span class="clnr">'+i+'</span><div><label class="lbl" for="f_p'+i+'">Prüfpunkt '+i+'</label><input type="text" id="f_p'+i+'" data-key="p'+i+'" data-label="Prüfpunkt '+i+'"><label class="lbl" for="f_b'+i+'">Warum wichtig?</label><input type="text" id="f_b'+i+'" data-key="b'+i+'" data-label="Begründung '+i+'"></div></div>').join("")}
+      ${[1,2,3,4,5,6,7].map(i=>'<div class="clrow"><span class="clnr">'+i+'</span><div><label class="lbl" for="f_p'+i+'">Prüfpunkt '+i+'</label><input type="text" id="f_p'+i+'" data-ink data-key="p'+i+'" data-label="Prüfpunkt '+i+'"><label class="lbl" for="f_b'+i+'">Warum wichtig?</label><input type="text" id="f_b'+i+'" data-ink data-key="b'+i+'" data-label="Begründung '+i+'"></div></div>').join("")}
     </div>
     <div class="box info"><b>Prüft selbst:</b> Habt ihr an Paletten, Programme, Werkzeuge, Überwachung und Versorgung (Druckluft, Kühlschmierstoff, Späne) gedacht? Ist jeder Punkt so formuliert, dass man ihn abhaken kann?</div>
     <div class="row"><button class="btn sec" type="button" data-action="showex">Vergleichsbeispiele anzeigen</button></div>
@@ -472,7 +472,7 @@ function printView(){
   STEPS.forEach(s=>{
     const tmp = document.createElement("div"); tmp.innerHTML = s.html;
     tmp.querySelectorAll("[data-key]").forEach(el=>{
-      items.push('<div class="pv-item"><b>'+ (el.dataset.label||el.dataset.key) +'</b><div class="pv-ans">'+ esc(state.data[el.dataset.key]||"") +'</div></div>');
+      items.push('<div class="pv-item"><b>'+ (el.dataset.label||el.dataset.key) +'</b><div class="pv-ans">'+ esc(state.data[el.dataset.key]||"") + (typeof inkPrint==="function" ? inkPrint(el.dataset.key) : "") +'</div></div>');
     });
   });
   $("#printView").innerHTML =
@@ -543,6 +543,17 @@ if(!canStore) $("#saveStatus").textContent = "Speichern auf diesem Gerät nicht 
 math{font-size:1.6em;margin:.3em 0 .6em}
 .sel.okc{border-color:var(--green);box-shadow:0 0 0 2px var(--ok)}
 .sel.badc{border-color:#c9504a;box-shadow:0 0 0 2px var(--bad)}
+/* ===== Stiftfelder: eigene Handschrift bleibt stehen ===== */
+.ink-bar{position:sticky;bottom:8px;z-index:5;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:16px 0 0;padding:8px;background:var(--soft);border:1px solid var(--line);border-radius:12px;box-shadow:0 2px 10px rgba(18,50,74,.14)}
+.ink-bar b{margin:0 4px}
+.ink-bar button{min-height:44px;min-width:44px;padding:6px 14px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);font:inherit;font-size:.95rem;cursor:pointer}
+.ink-bar button[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+.ink-box{margin-top:6px;border:1px solid #8fa3b0;border-radius:9px;background:#fff;overflow:hidden}
+.ink-box svg{display:block;width:100%;height:auto;cursor:crosshair;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.ink-box.finger svg{touch-action:none}
+.ink-hide{display:none!important}
+.ink-pv{display:block;width:100%;height:auto;margin-top:4px}
+@media print{.ink-bar{display:none}}
 </style>
 <script>
 /* ===================== Modul-Erweiterung (Auswahl, Reihenfolge, Beispiele) ===================== */
@@ -604,7 +615,7 @@ document.addEventListener("click", e=>{
     feedback(task,"bad","<b>Noch nicht.</b> "+(o.wrong[s] || ("Die ersten "+first+" Schritte stimmen. Ab Schritt "+(first+1)+" passt die Reihenfolge noch nicht.")));
   }
   else if(a==="showex"){
-    const n = [1,2,3,4,5,6,7].filter(i=>(state.data["p"+i]||"").trim()).length, box = document.getElementById("exBox");
+    const n = [1,2,3,4,5,6,7].filter(i=>(state.data["p"+i]||"").trim() || inkHas("p"+i)).length, box = document.getElementById("exBox");
     if(n < 3){ box.className="fb show hint"; box.innerHTML="Formuliert zuerst mindestens drei eigene Prüfpunkte."; return; }
     box.className="fb show ok";
     box.innerHTML="<b>Vergleichsbeispiele</b> – andere sinnvolle Punkte zählen genauso:<ul>"+
@@ -621,6 +632,130 @@ document.addEventListener("click", e=>{
 const coreRender = render;
 render = function(){ coreRender(); drawOrder();
   document.querySelectorAll("select[data-key]").forEach(el=>el.addEventListener("change",()=>{ state.data[el.dataset.key]=el.value; save(); el.classList.remove("okc","badc"); })); };
+render();
+
+/* ===================== Stiftfelder: eigene Handschrift bleibt stehen =====================
+   Gilt für alle Textfelder (textarea) und für einzeilige Felder mit data-ink.
+   Zahlenfelder bleiben Tippfelder, weil das Modul sie auswertet.
+   Striche liegen in state.ink und sind damit in Speicherung, Sicherung und Abgabe enthalten. */
+const INK_LINE = 44;
+let inkTool = "pen", inkHist = [];
+function inkOf(k){ return state.ink && state.ink[k]; }
+function inkHas(k){ const i = inkOf(k); return !!(i && i.s.length); }
+function inkPath(str){
+  const n = str.split(" ").map(Number), p = []; let x = 0, y = 0;
+  for(let i=0;i+1<n.length;i+=2){ x+=n[i]; y+=n[i+1]; p.push([x/2,y/2]); }
+  if(!p.length || p.some(q=>!isFinite(q[0])||!isFinite(q[1]))) return "";
+  if(p.length===1) return "M"+p[0]+"l0.1 0";
+  let d = "M"+p[0];
+  for(let i=1;i<p.length-1;i++) d += "Q"+p[i]+" "+(p[i][0]+p[i+1][0])/2+","+(p[i][1]+p[i+1][1])/2;
+  return d+"L"+p[p.length-1];
+}
+function inkInner(i){
+  const w = Number(i.w)||700, h = Number(i.h)||176; let o = "";
+  for(let y=INK_LINE;y<h;y+=INK_LINE) o += '<line x1="10" x2="'+(w-10)+'" y1="'+y+'" y2="'+y+'" stroke="#c3d0d8" stroke-width="1"/>';
+  return o + '<g fill="none" stroke="#12324a" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">' +
+    i.s.map(t=>'<path d="'+inkPath(String(t))+'"/>').join("") + '</g>';
+}
+function inkPrint(k){
+  if(!inkHas(k)) return "";
+  const i = inkOf(k);
+  return '<svg class="ink-pv" viewBox="0 0 '+(Number(i.w)||700)+' '+(Number(i.h)||176)+'" role="img" aria-label="Handschriftliche Antwort">'+inkInner(i)+'</svg>';
+}
+function inkSnap(k){ inkHist.push([k, JSON.stringify(inkOf(k)||null)]); if(inkHist.length>60) inkHist.shift(); }
+/* Auf Tablets ist der Stift von Anfang an aktiv: Sonst wandelt das iPad die Handschrift in Text um */
+function inkOn(){ return state.pen===undefined ? navigator.maxTouchPoints>1 : !!state.pen; }
+function inkFinger(){ return !!state.finger && !state.penSeen; }
+function inkSetup(el){
+  const k = el.dataset.key, rows = el.tagName==="TEXTAREA" ? 4 : 2;
+  const box = document.createElement("div"); box.className = "ink-box";
+  box.innerHTML = '<svg role="img" aria-label="Schreibfeld für den Stift: '+esc(el.dataset.label||k)+'"></svg>';
+  el.after(box);
+  const svg = box.firstChild;
+  let pid = null, cur = null, rubbed = false;
+  const read = () => inkOf(k) || { w: Math.max(260, Math.round(box.clientWidth)) || 700, h: rows*INK_LINE+10, s: [] };
+  function write(i){ if(!state.ink) state.ink = {}; state.ink[k] = i; save(); }
+  function draw(){ const i = read(); svg.setAttribute("viewBox","0 0 "+i.w+" "+i.h); svg.innerHTML = inkInner(i) + (i.s.length || !inkOn() ? "" : '<text x="14" y="30" font-size="16" fill="#5c7180" pointer-events="none">Hier mit dem Stift schreiben. Zum Tippen unten „Tastatur“ wählen.</text>'); }
+  /* Vorhandene Antworten bleiben in beiden Betriebsarten sichtbar */
+  el._inkShow = () => {
+    el.classList.toggle("ink-hide", inkOn() && !el.value.trim());
+    el.readOnly = inkOn();
+    box.classList.toggle("ink-hide", !inkOn() && !inkHas(k));
+    box.classList.toggle("finger", inkFinger());
+    if(!box.classList.contains("ink-hide")) draw();
+  };
+  /* Stift schreibt, Finger scrollt: nur Stiftberührungen werden abgefangen */
+  const hold = e => { const t = e.changedTouches[0]; if(inkOn() && (inkFinger() || (t && t.touchType==="stylus") || pid!==null)) e.preventDefault(); };
+  ["touchstart","touchmove"].forEach(n=>svg.addEventListener(n, hold, {passive:false}));
+  const may = e => inkOn() && (e.pointerType==="pen" || e.pointerType==="mouse" || inkFinger());
+  function pos(e){ const r = svg.getBoundingClientRect(), i = read(), f = i.w/r.width; return [Math.round((e.clientX-r.left)*f*2), Math.round((e.clientY-r.top)*f*2)]; }
+  function rub(q){
+    const i = read(), keep = i.s.filter(t=>{ const n = String(t).split(" ").map(Number); let x=0,y=0,px,py;
+      for(let j=0;j+1<n.length;j+=2){ x+=n[j]; y+=n[j+1];
+        let dx=x-q[0], dy=y-q[1];
+        if(j){ const vx=x-px, vy=y-py, l=vx*vx+vy*vy, u=l?Math.max(0,Math.min(1,((q[0]-px)*vx+(q[1]-py)*vy)/l)):0; dx=px+u*vx-q[0]; dy=py+u*vy-q[1]; }
+        if(dx*dx+dy*dy < 400) return false; px=x; py=y; }
+      return true; });
+    if(keep.length !== i.s.length){ if(!rubbed){ inkSnap(k); rubbed = true; } write({w:i.w,h:i.h,s:keep}); draw(); }
+  }
+  svg.addEventListener("pointerdown", e=>{
+    if(pid!==null || !may(e) || (e.pointerType==="mouse" && e.button!==0)) return;
+    e.preventDefault();
+    if(e.pointerType==="pen" && !state.penSeen){ state.penSeen = true; inkShowAll(); }
+    pid = e.pointerId; try{ svg.setPointerCapture(pid); }catch(x){}
+    const q = pos(e); rubbed = false;
+    if(inkTool==="rub" || (e.buttons & 32)){ cur = null; rub(q); return; }
+    { const t = svg.querySelector("text"); if(t) t.remove(); }
+    cur = { max:q[1], last:q, str:q.join(" "), path:document.createElementNS("http://www.w3.org/2000/svg","path") };
+    svg.querySelector("g").appendChild(cur.path); cur.path.setAttribute("d", inkPath(cur.str));
+  });
+  svg.addEventListener("pointermove", e=>{
+    if(e.pointerId!==pid) return;
+    let l = e.getCoalescedEvents ? e.getCoalescedEvents() : []; if(!l.length) l = [e];
+    l.forEach(v=>{ const q = pos(v); if(!cur){ rub(q); return; }
+      const dx = q[0]-cur.last[0], dy = q[1]-cur.last[1]; if(dx*dx+dy*dy < 5) return;
+      cur.str += " "+dx+" "+dy; cur.last = q; cur.max = Math.max(cur.max, q[1]); });
+    if(cur) cur.path.setAttribute("d", inkPath(cur.str));
+  });
+  const end = e => { if(e.pointerId!==pid) return; pid = null;
+    if(cur){ inkSnap(k); const i = JSON.parse(JSON.stringify(read())); i.s.push(cur.str);
+      if(cur.max/2 > i.h-INK_LINE-10) i.h += INK_LINE;   /* Feld wächst mit */
+      cur = null; write(i); draw(); }
+    inkShowAll(); };
+  svg.addEventListener("pointerup", end); svg.addEventListener("pointercancel", end);
+}
+function inkShowAll(){
+  document.querySelectorAll("#stage [data-key]").forEach(el=>{ if(el._inkShow) el._inkShow(); });
+  const bar = document.querySelector("#stage .ink-bar"); if(!bar) return;
+  const B = n => bar.querySelector('[data-i="'+n+'"]');
+  B("key").setAttribute("aria-pressed", !inkOn()); B("ink").setAttribute("aria-pressed", inkOn() && inkTool==="pen");
+  B("rub").setAttribute("aria-pressed", inkOn() && inkTool==="rub"); B("finger").setAttribute("aria-pressed", !!state.finger);
+  B("rub").classList.toggle("ink-hide", !inkOn()); B("undo").classList.toggle("ink-hide", !inkOn());
+  B("finger").classList.toggle("ink-hide", !inkOn() || !!state.penSeen);
+  B("undo").disabled = !inkHist.length;
+}
+function inkBar(){
+  const bar = document.createElement("div"); bar.className = "ink-bar"; bar.setAttribute("role","toolbar"); bar.setAttribute("aria-label","Antworten schreiben mit");
+  bar.innerHTML = '<b>Schreiben mit</b><button type="button" data-i="key">Tastatur</button><button type="button" data-i="ink">Stift</button>'+
+    '<button type="button" data-i="rub">Radierer</button><button type="button" data-i="undo">Rückgängig</button>'+
+    '<button type="button" data-i="finger">Mit Finger schreiben</button>';
+  bar.addEventListener("click", e=>{
+    const b = e.target.closest("button"); if(!b) return; const a = b.dataset.i;
+    if(a==="key") state.pen = false;
+    else if(a==="ink"){ state.pen = true; inkTool = "pen"; }
+    else if(a==="rub") inkTool = inkTool==="rub" ? "pen" : "rub";
+    else if(a==="finger") state.finger = !state.finger;
+    else if(a==="undo" && inkHist.length){ const h = inkHist.pop(), o = JSON.parse(h[1]); if(!state.ink) state.ink = {}; if(o) state.ink[h[0]] = o; else delete state.ink[h[0]]; }
+    save(); inkShowAll();
+  });
+  const rows = document.querySelectorAll("#stage > article > .row"); rows[rows.length-1].before(bar);
+}
+const inkCoreRender = render;
+render = function(){
+  inkCoreRender(); inkHist = [];
+  const f = document.querySelectorAll("#stage textarea[data-key], #stage input[data-ink]");
+  if(f.length){ f.forEach(inkSetup); inkBar(); inkShowAll(); }
+};
 render();
 </script>
 
